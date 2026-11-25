@@ -392,6 +392,7 @@ The tests check the decoder against three kinds of fixtures:
   produced from them. The tests decode the BSUP and require that the
   formatted text match super's byte for byte. To regenerate the output with
   your `super` build, run `npm run fixtures` (or `SUPER=/path/to/super npm run fixtures`).
+  It exits nonzero if `super` can't make all of them.
 * `test/reference/defuse/`: JSON inputs, with the fused BSUP
   (`super -fusion`) and the defused SUP (`super`) that super produced from
   them. The tests require that defusing the BSUP give super's SUP exactly.
@@ -402,6 +403,16 @@ The encoder is tested by decoding the reference BSUP, encoding it again,
 and requiring super's SUP once more. `test/zod-super.test.ts` sends the Zod
 codec's BSUP and SUP through the `super` command and back; it's skipped
 when `super` (or `$SUPER`) isn't there to run.
+
+CI runs the tests on each pull request and merge, nightly, and after each
+pull request merged in super, first with the saved fixtures and then with
+fixtures made by `super` from its `main` branch. So a change in super that
+super-ts doesn't match yet makes CI fail, even on a pull request that didn't
+cause it. To find out before a super pull request merges, run the workflow by
+hand with that pull request's branch as `super_ref`, e.g.,
+`gh workflow run test.yaml -R superdb/super-ts -f super_ref=<branch>`. For a
+pull request from a fork, use `refs/pull/<number>/head`. Any tag or full
+commit SHA works too.
 
 ## Notes and known gaps
 
