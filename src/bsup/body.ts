@@ -10,7 +10,7 @@ import {
   EnumValue,
   ErrorValue,
   FloatValue,
-  FusionValue,
+  SuperValue,
   IntValue,
   IPValue,
   MapValue,
@@ -153,12 +153,12 @@ export function decodeBody(ctx: TypeContext, typ: Type, b: Uint8Array): Value {
       if (tag === 1) return new OptionValue(typ, null)
       throw new BSUPFormatError(`bad option tag ${tag}`)
     }
-    case "fusion": {
+    case "super": {
       const r = new ByteReader(b)
       const body = r.value()
       const subtype = decodeTypeValue(ctx, r.value())
       const value = decodeBody(ctx, t.type === TypeAll ? subtype : t.type, body)
-      return new FusionValue(typ, value, subtype)
+      return new SuperValue(typ, value, subtype)
     }
     case "decimal":
       return new UnimplementedValue(typ, b.slice())

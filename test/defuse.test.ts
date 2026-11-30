@@ -1,12 +1,12 @@
 // Compares defusing with super's own output, using fixtures written by
-// scripts/gen-fixtures.sh: the fused BSUP that super writes with -fusion,
+// scripts/gen-fixtures.sh: the fused BSUP that super writes with -superfused,
 // and the defused SUP that it writes by default.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { BSUPResults } from "../src/bsup/decoder.ts"
-import { Defuser, hasFusion } from "../src/defuse.ts"
+import { Defuser, hasSuper } from "../src/defuse.ts"
 import {
   TypeContext,
   TypeInt64,
@@ -15,7 +15,7 @@ import {
   compareTypes,
   type Type,
 } from "../src/types.ts"
-import { FusionValue, MissingValue, RecordValue, StringValue, UnionValue } from "../src/values.ts"
+import { SuperValue, MissingValue, RecordValue, StringValue, UnionValue } from "../src/values.ts"
 
 const dir = new URL("./reference/defuse-out/", import.meta.url)
 const names = existsSync(dir)
@@ -27,7 +27,7 @@ const names = existsSync(dir)
 for (const name of names) {
   test(`defuse ${name} as super does`, () => {
     const res = new BSUPResults(new Uint8Array(readFileSync(new URL(`${name}.fused.bsup`, dir))))
-    assert.ok(res.fusedTypes.some(hasFusion), "the fixture should have fusion values")
+    assert.ok(res.fusedTypes.some(hasSuper), "the fixture should have super values")
     const d = new Defuser(res.context)
     const got = [...res.values()].map((v) => d.defuse(v).toString())
     const want = readFileSync(new URL(`${name}.sup`, dir), "utf8")
@@ -44,14 +44,14 @@ for (const name of names) {
 test("defuse drops missing fields and picks union members", () => {
   const ctx = new TypeContext()
   const u = ctx.union([TypeInt64, TypeString, TypeMissing])
-  const f = ctx.fusion(u)
+  const f = ctx.super(u)
   const rec = ctx.record([
     { name: "a", type: f },
     { name: "b", type: f },
   ])
   const v = new RecordValue(rec, [
-    new FusionValue(f, new UnionValue(u, 1, new StringValue(TypeString, "x")), TypeString),
-    new FusionValue(f, new UnionValue(u, 2, new MissingValue(TypeMissing)), TypeMissing),
+    new SuperValue(f, new UnionValue(u, 1, new StringValue(TypeString, "x")), TypeString),
+    new SuperValue(f, new UnionValue(u, 2, new MissingValue(TypeMissing)), TypeMissing),
   ])
   const out = new Defuser(ctx).defuse(v)
   assert.equal(out.toString(), '{a:"x"}')

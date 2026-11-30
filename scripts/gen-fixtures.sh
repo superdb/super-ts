@@ -8,7 +8,7 @@
 #   test/reference/out/NAME.sup        the expected SUP text
 #
 # If test/reference/sup/NAME.args exists, its contents are extra arguments
-# for super (e.g., `-c fuse` or `-fusion`).
+# for super (e.g., `-c fuse` or `-superfused`).
 #
 # If super can't make a fixture, the script goes on to the next one, and at
 # the end it exits nonzero, since the tests skip missing fixtures.
@@ -40,7 +40,7 @@ for src in "$in"/*.sup; do
 done
 
 # Defusing: for each test/reference/defuse/NAME.json, the fused BSUP that
-# super writes with -fusion (NAME.fused.bsup) and the defused SUP that it
+# super writes with -superfused (NAME.fused.bsup) and the defused SUP that it
 # writes by default (NAME.sup).
 din=test/reference/defuse
 dout=test/reference/defuse-out
@@ -48,7 +48,7 @@ rm -rf "$dout"
 mkdir -p "$dout"
 for src in "$din"/*.json; do
   name=$(basename "$src" .json)
-  "$SUPER" -fusion -f bsup -o "$dout/$name.fused.bsup" "$src" || failed=1
+  "$SUPER" -superfused -f bsup -o "$dout/$name.fused.bsup" "$src" || failed=1
   "$SUPER" -f sup -pretty 0 -o "$dout/$name.sup" "$src" || failed=1
 done
 echo "wrote fixtures to $out and $dout"

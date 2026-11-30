@@ -1,9 +1,9 @@
-// Defusing: turning values that contain fusion values back into the values
+// Defusing: turning values that contain super values back into the values
 // they were before they were fused.
 //
-// A fusion value holds a value of its fusion type's supertype together with
+// A super value holds a value of its super type's fused type together with
 // its subtype, the type it had before fusion.  Defusing downcasts the value
-// to its subtype, so, e.g., a field of type fusion(string|missing) whose
+// to its subtype, so, e.g., a field of type super(string|missing) whose
 // subtype is missing disappears from its record.  This is a port of the Go
 // implementation's row-based defuse and downcast (runtime/sam/expr/function),
 // with records dropping missing fields as its vector-based defuse does (the
@@ -41,37 +41,37 @@ import {
   UnionValue,
 } from "./values.ts"
 
-const fusionCache = new WeakMap<Type, boolean>()
+const superCache = new WeakMap<Type, boolean>()
 
-/** True if a value of type t can contain a fusion value (so defusing changes it). */
-export function hasFusion(t: Type): boolean {
-  let has = fusionCache.get(t)
+/** True if a value of type t can contain a super value (so defusing changes it). */
+export function hasSuper(t: Type): boolean {
+  let has = superCache.get(t)
   if (has !== undefined) return has
   // Named types are a barrier to defusing.  Mark t first in case it's
   // reached again through a recursive type.
-  fusionCache.set(t, false)
+  superCache.set(t, false)
   switch (t.kind) {
     case "record":
-      has = t.fields.some((f) => hasFusion(f.type))
+      has = t.fields.some((f) => hasSuper(f.type))
       break
     case "array":
     case "set":
     case "error":
-      has = hasFusion(t.type)
+      has = hasSuper(t.type)
       break
     case "union":
-      has = t.types.some(hasFusion)
+      has = t.types.some(hasSuper)
       break
     case "map":
-      has = hasFusion(t.keyType) || hasFusion(t.valType)
+      has = hasSuper(t.keyType) || hasSuper(t.valType)
       break
-    case "fusion":
+    case "super":
       has = true
       break
     default:
       has = false
   }
-  fusionCache.set(t, has)
+  superCache.set(t, has)
   return has
 }
 
@@ -86,8 +86,8 @@ export class Defuser {
   }
 
   /**
-   * v with every fusion value inside it replaced by its value as its
-   * subtype.  Values without fusion values are returned as is.  A value that
+   * v with every super value inside it replaced by its value as its
+   * subtype.  Values without super values are returned as is.  A value that
    * can't be downcast to its subtype (which means the BSUP was malformed)
    * becomes an error value.
    */
@@ -101,7 +101,7 @@ export class Defuser {
 
   private eval(v: Value): Value {
     const t = v.type
-    if (!hasFusion(t)) return v
+    if (!hasSuper(t)) return v
     const ctx = this.context
     switch (t.kind) {
       case "record": {
@@ -110,7 +110,7 @@ export class Defuser {
         const values: Value[] = []
         t.fields.forEach((f, k) => {
           const fv = this.eval(rec.values[k])
-          // A missing field (e.g., of type fusion(string|missing) with
+          // A missing field (e.g., of type super(string|missing) with
           // subtype missing) isn't in the defused record.
           if (fv.kind === "missing") return
           fields.push({ name: f.name, type: fv.type })
@@ -143,9 +143,9 @@ export class Defuser {
         const inner = this.eval((v as ErrorValue).value)
         return new ErrorValue(ctx.error(inner.type), inner)
       }
-      case "fusion": {
-        if (v.kind !== "fusion") throw new DowncastError("defuse: expected a fusion value")
-        // A fusion(all) value is already decoded as its subtype.
+      case "super": {
+        if (v.kind !== "super") throw new DowncastError("defuse: expected a super value")
+        // A super(all) value is already decoded as its subtype.
         if (t.type === TypeAll) return v.value
         // A value that can't be downcast (which means the BSUP was
         // malformed) becomes an error, as in the Go implementation.
@@ -178,8 +178,8 @@ export class Defuser {
   private downcast(v: Value, to: Type): Value {
     if (v.type === to) return v
     const t = v.type
-    if (t.kind === "fusion" && t.type === TypeAll && v.kind === "fusion") return v.value
-    if (to.kind !== "union" && v.kind === "fusion") {
+    if (t.kind === "super" && t.type === TypeAll && v.kind === "super") return v.value
+    if (to.kind !== "union" && v.kind === "super") {
       const out = this.downcast(v.value, v.subtype)
       if (out.type !== to) throw this.errSubtype(to)
       return out
@@ -205,8 +205,8 @@ export class Defuser {
         return this.toEnum(v, to)
       case "error":
         return this.toError(v, to)
-      case "fusion":
-        throw new DowncastError("downcast: cannot downcast to a fusion type")
+      case "super":
+        throw new DowncastError("downcast: cannot downcast to a super type")
       default:
         throw this.errMismatch(to)
     }

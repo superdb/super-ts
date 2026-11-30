@@ -22,7 +22,7 @@ import {
   EnumValue,
   ErrorValue,
   FloatValue,
-  FusionValue,
+  SuperValue,
   IntValue,
   MapValue,
   NullValue,
@@ -445,7 +445,7 @@ class ErrorVec implements Vec {
   }
 }
 
-class FusionVec implements Vec {
+class SuperVec implements Vec {
   readonly length: number
   private ctx: TypeContext
   private typ: Type
@@ -468,10 +468,10 @@ class FusionVec implements Vec {
     const subtype = this.tdefs().lookup(ids[i])
     let v = this.inner.get(i)
     if (this.all) {
-      if (v.kind !== "unimplemented") throw new BSUPFormatError("bad fusion(all) value")
+      if (v.kind !== "unimplemented") throw new BSUPFormatError("bad super(all) value")
       v = decodeBody(this.ctx, subtype, v.bytes)
     }
-    return new FusionValue(this.typ, v, subtype)
+    return new SuperValue(this.typ, v, subtype)
   }
 }
 
@@ -821,10 +821,10 @@ class LocatorParser {
         const inner = td.uint32BE()
         return this.values(this.vector(inner, IN_VECTOR, typ))
       }
-      case TypeDefCode.fusion: {
+      case TypeDefCode.super: {
         const inner = child()
         const vals = this.values(this.vector(inner, IN_VECTOR))
-        return new FusionVec(this.ctx, typ, vals, inner === ID.all, this.segment(), this.tdefs)
+        return new SuperVec(this.ctx, typ, vals, inner === ID.all, this.segment(), this.tdefs)
       }
       case TypeDefCode.option: {
         const inner = child()

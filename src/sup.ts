@@ -44,7 +44,7 @@ export function formatSUP(values: Iterable<Value>): string {
   }
   for (const val of values) {
     declare(val.type)
-    // Type values (and the subtypes of fusion values) can refer to named
+    // Type values (and the subtypes of super values) can refer to named
     // types that the value's own type doesn't.
     if (holdsTypes(val.type)) forEachTypeIn(val, declare)
     out += formatValue(val) + "\n"
@@ -54,7 +54,7 @@ export function formatSUP(values: Iterable<Value>): string {
 
 const holdsTypesCache = new WeakMap<Type, boolean>()
 
-// True if a value of typ can hold a type value or a fusion value.
+// True if a value of typ can hold a type value or a super value.
 function holdsTypes(typ: Type): boolean {
   let holds = holdsTypesCache.get(typ)
   if (holds !== undefined) return holds
@@ -64,7 +64,7 @@ function holdsTypes(typ: Type): boolean {
     case "primitive":
       holds = typ.id === ID.type
       break
-    case "fusion":
+    case "super":
       holds = true
       break
     case "record":
@@ -95,7 +95,7 @@ function forEachTypeIn(val: Value, fn: (typ: Type) => void) {
     case "type":
       fn(val.value)
       break
-    case "fusion":
+    case "super":
       fn(val.subtype)
       forEachTypeIn(val.value, fn)
       break
@@ -143,7 +143,7 @@ export function namedTypesOf(typ: Type): TypeNamed[] {
       case "array":
       case "set":
       case "error":
-      case "fusion":
+      case "super":
       case "option":
         walk(t.type)
         break
@@ -234,7 +234,7 @@ export function implied(typ: Type): boolean {
       return implied(typ.type)
     case "map":
       return implied(typ.keyType) && implied(typ.valType)
-    case "fusion":
+    case "super":
       return true
   }
   return false
@@ -354,19 +354,19 @@ class Formatter {
         this.formatValue(typ.type, val.value, known, true, false)
         this.out += ")"
         break
-      case "fusion":
-        if (val.kind !== "fusion") throw new Error("bad fusion value")
+      case "super":
+        if (val.kind !== "super") throw new Error("bad super value")
         if (typ.type === TypeAll) {
           this.formatValue(val.subtype, val.value, false, true, isOptField)
           this.out += "::any"
           return
         }
-        this.out += "fusion("
+        this.out += "super("
         this.formatValue(typ.type, val.value, known, true, false)
         this.out += ","
         this.out += formatTypeValue(val.subtype)
         this.out += ")"
-        // A fusion value's type is always implied by its value.
+        // A super value's type is always implied by its value.
         return
       case "option":
         if (val.kind !== "option") throw new Error("bad option value")

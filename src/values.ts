@@ -8,7 +8,7 @@ import {
   type Type,
   type TypeRecord,
   type TypeEnum,
-  type TypeFusion,
+  type TypeSuper,
   type TypeUnion,
   formatType,
   recordOf,
@@ -42,7 +42,7 @@ export type ValueKind =
   | "enum"
   | "error"
   | "option"
-  | "fusion"
+  | "super"
 
 export type Value =
   | UintValue
@@ -69,7 +69,7 @@ export type Value =
   | EnumValue
   | ErrorValue
   | OptionValue
-  | FusionValue
+  | SuperValue
 
 abstract class ValueBase {
   readonly type: Type
@@ -556,10 +556,10 @@ export class OptionValue extends ValueBase {
   }
 }
 
-export class FusionValue extends ValueBase {
-  readonly kind = "fusion"
+export class SuperValue extends ValueBase {
+  readonly kind = "super"
   /**
-   * The value as a value of the fusion's supertype, or for fusion(all), as
+   * The value as a value of the super type's fused type, or for super(all), as
    * a value of its subtype.
    */
   readonly value: Value
@@ -570,8 +570,8 @@ export class FusionValue extends ValueBase {
     this.value = value
     this.subtype = subtype
   }
-  get fusionType(): TypeFusion {
-    return under(this.type) as TypeFusion
+  get superType(): TypeSuper {
+    return under(this.type) as TypeSuper
   }
   override unwrap(): Value {
     return this.value.unwrap()

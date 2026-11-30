@@ -52,7 +52,7 @@ import {
   compactInt,
 } from "./values.ts"
 import { formatSUP, namedTypesOf } from "./sup.ts"
-import { Defuser, hasFusion } from "./defuse.ts"
+import { Defuser, hasSuper } from "./defuse.ts"
 import { decodeBSUP } from "./bsup/decoder.ts"
 import { encodeBSUP, isFusedType } from "./bsup/encoder.ts"
 
@@ -152,12 +152,12 @@ export class SuperCodec<S extends core.$ZodType = core.$ZodType> {
   /**
    * The TypeScript value of a super value, e.g., one from a query result.
    * The value needn't have exactly this codec's type: named types and
-   * unions are looked through, fusion values are defused, and extra record
+   * unions are looked through, `super(...)` values are defused, and extra record
    * fields are ignored, so long as what the schema asks for is there.
    */
   fromValue(value: Value): core.output<S> {
     this.at.length = 0
-    const x = this.root.dec(hasFusion(value.type) ? this.defuser.defuse(value) : value)
+    const x = this.root.dec(hasSuper(value.type) ? this.defuser.defuse(value) : value)
     return (this.validate ? core.parse(this.schema, x) : x) as core.output<S>
   }
 
@@ -237,8 +237,10 @@ const MIN_INT64 = -(1n << 63n)
 const MAX_INT64 = (1n << 63n) - 1n
 const MAX_UINT64 = (1n << 64n) - 1n
 
-// Type names that would be confusing as the name of a union's variant.
-const reservedNames = new Set(["error", "enum", "set", "map", "option", "fusion", "true", "false", "this"])
+// Type names a union's variant isn't given.  error, enum, option, and super
+// are type syntax in SUP, so super couldn't read such a type back, and the
+// others would be confusing.
+const reservedNames = new Set(["error", "enum", "set", "map", "option", "super", "true", "false", "this"])
 
 function defOf(schema: core.$ZodType): Def {
   return schema._zod.def as unknown as Def

@@ -12,7 +12,7 @@ It covers:
   intcomp integer codecs), control frames, and super footers, which can stream
   input in chunks of any size or give random access to the values of a big
   result, decoding only the values that are asked for,
-* **defusing** of fusion values, matching the output of the `super` command,
+* **defusing** of super values, matching the output of the `super` command,
 * a **SUP formatter** that matches the output of `super -f sup`, type decorators
   included,
 * **clients** for the SuperDB service (`super db serve`) and for superdb compiled
@@ -78,17 +78,17 @@ lazy readers.
 ## Defusing
 
 When super reads heterogeneous data, such as JSON whose values have many
-different shapes, it fuses the values into a single supertype. Each place
-where values differ becomes a fusion value: the value as the supertype, plus
-its original subtype. `super` defuses these on output by default. With
-`-fusion`, or from the engine's BSUP, you get them fused. Leaving them fused
-is far cheaper to encode and send.
+different shapes, it fuses their types into a single fused type. Each place
+where values differ becomes a super value: the value encoded in the fused
+type, plus its original subtype. `super` defuses these on output by default.
+With `-superfused`, or from the engine's BSUP, you get them fused. Leaving
+them fused is far cheaper to encode and send.
 
-`Defuser.defuse(v)` turns a value containing fusion values back into the
-original value. For example, a field of type `fusion(string|missing)` whose
+`Defuser.defuse(v)` turns a value containing super values back into the
+original value. For example, a field of type `super(string|missing)` whose
 subtype is `missing` drops out of its record. This is a port of super's
-downcast, and it's tested against super's own defused output. `hasFusion(t)`
-tells you whether a type can contain fusion values.
+downcast, and it's tested against super's own defused output. `hasSuper(t)`
+tells you whether a type can contain super values.
 
 ```ts
 const d = new Defuser(results.context)
@@ -194,7 +194,7 @@ Things to know:
   encoding (which applies defaults) and after decoding. `validate: false`
   skips both.
 * **Decoding is by shape, not by exact type.** `fromValue` looks through
-  named types and unions, defuses fusion values, and ignores extra record
+  named types and unions, defuses `super(...)` values, and ignores extra record
   fields, so it accepts what a query returns as long as the schema's
   fields are there.
 * **Unsupported.** `.transform()`, `z.custom`, `z.any`, `z.unknown`,
@@ -244,7 +244,7 @@ type fusion, and super checks queries on the file as they run. Pass
 | `error`     | `TypeError`     | `type`                                      |
 | `named`     | `TypeNamed`     | `name`, `type`                              |
 | `option`    | `TypeOption`    | `type`                                      |
-| `fusion`    | `TypeFusion`    | `type` (the supertype)                      |
+| `super`     | `TypeSuper`     | `type` (the fused type)                     |
 | `decimal`   | `TypeDecimal`   | `precision`, `scale`                        |
 
 `String(type)` gives SUP type syntax, e.g. `{a:int64,b?:[string]}`.
@@ -282,7 +282,7 @@ any names. For example, a value of type `port=uint16` is a `UintValue` whose
 | `enum` | `EnumValue` | `index`, `symbol` |
 | `error` | `ErrorValue` | `value`, `message` |
 | `option` | `OptionValue` | `value: Value \| null` (null is none), `isNone()` |
-| `fusion` | `FusionValue` | `value`, `subtype` |
+| `super` | `SuperValue` | `value`, `subtype` |
 | `unimplemented` | `UnimplementedValue` | `bytes` (reserved types such as `date`) |
 
 All values also have:
@@ -292,7 +292,7 @@ All values also have:
 * `toJS()`: a plain JavaScript value (this conversion is lossy).
 * `isUnset()`: true for null, missing, none, and option nones. A table can
   render these as empty cells.
-* `unwrap()`: removes any option, union, or fusion wrappers.
+* `unwrap()`: removes any option, union, or super wrappers.
 
 `formatPrimitive(v)` formats a primitive value without decorators, e.g. for a
 table cell.
@@ -394,7 +394,7 @@ The tests check the decoder against three kinds of fixtures:
   your `super` build, run `npm run fixtures` (or `SUPER=/path/to/super npm run fixtures`).
   It exits nonzero if `super` can't make all of them.
 * `test/reference/defuse/`: JSON inputs, with the fused BSUP
-  (`super -fusion`) and the defused SUP (`super`) that super produced from
+  (`super -superfused`) and the defused SUP (`super`) that super produced from
   them. The tests require that defusing the BSUP give super's SUP exactly.
 * Hand-built row and column frames (`test/helpers/encode.ts`) for cases that
   are easier to construct directly.
