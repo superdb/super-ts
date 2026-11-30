@@ -34,7 +34,7 @@ export {
   type EncodeOptions,
 } from "./bsup/encoder.ts"
 export { decodeColumnFrame, LazyColumnFrame, SegmentCache, type ColumnFrameOptions } from "./bsup/columns.ts"
-export { Defuser, hasFusion } from "./defuse.ts"
+export { Defuser, hasSuper } from "./defuse.ts"
 export { decodeBody } from "./bsup/body.ts"
 export { decodeTypeValue, TypeDefs } from "./bsup/typedefs.ts"
 export { BSUPFormatError } from "./bsup/reader.ts"

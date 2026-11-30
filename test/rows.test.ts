@@ -30,7 +30,7 @@ import {
   EnumValue,
   ErrorValue,
   FloatValue,
-  FusionValue,
+  SuperValue,
   IntValue,
   IPValue,
   MapValue,
@@ -117,7 +117,7 @@ test("unions", () => {
   check(new ArrayValue(arr, [new UnionValue(u, 0, int(1))]), "[1]::[int64|string]")
 })
 
-test("named, enum, error, option, and fusion", () => {
+test("named, enum, error, option, and super", () => {
   const port = ctx.named("port", TypeUint16)
   check(new UintValue(port, 80), "80::port")
   check(rec([["p", new UintValue(port, 80)]]), "{p:80::port}")
@@ -129,13 +129,13 @@ test("named, enum, error, option, and fusion", () => {
   check(new RecordValue(optRec, [new OptionValue(opt, int(1))]), "{a?:1}")
   check(new RecordValue(optRec, [new OptionValue(opt, null)]), "{a?:none::int64}")
   check(new OptionValue(opt, int(1)), "some(1)")
-  const fa = ctx.fusion(TypeAll)
-  check(new FusionValue(fa, new IntValue(TypeInt8, 1), TypeInt8), "1::int8::any")
+  const fa = ctx.super(TypeAll)
+  check(new SuperValue(fa, new IntValue(TypeInt8, 1), TypeInt8), "1::int8::any")
   const sup = ctx.record([{ name: "a", type: opt }])
   const sub = ctx.record([{ name: "a", type: TypeInt64 }])
   check(
-    new FusionValue(ctx.fusion(sup), new RecordValue(sup, [new OptionValue(opt, int(1))]), sub),
-    "fusion({a?:1},<{a:int64}>)",
+    new SuperValue(ctx.super(sup), new RecordValue(sup, [new OptionValue(opt, int(1))]), sub),
+    "super({a?:1},<{a:int64}>)",
   )
 })
 

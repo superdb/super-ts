@@ -71,6 +71,15 @@ test("variants keep their own names and can go unnamed", () => {
   assert.deepEqual(codec.fromBSUP(codec.toBSUP(vals)), vals)
 })
 
+test("variants aren't named after reserved type names", () => {
+  // super(...) is a type in SUP, so super couldn't read back a type named super.
+  const U = z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("super"), x: z.int() }),
+    z.object({ kind: z.literal("fusion"), y: z.string() }),
+  ])
+  assert.equal(String(under(superType(U))), "fusion|{kind:string,x:int64}")
+})
+
 function under(t: ReturnType<typeof superType>) {
   return t.kind === "named" ? t.type : t
 }

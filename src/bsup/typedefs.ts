@@ -13,7 +13,7 @@ export const TypeDefCode = {
   enum: 5,
   error: 6,
   named: 7,
-  fusion: 8,
+  super: 8,
   option: 9,
   decimal: 10,
 } as const
@@ -29,7 +29,7 @@ export const TypeValueCode = {
   error: 54,
   nameDef: 55,
   nameRef: 56,
-  fusion: 57,
+  super: 57,
   option: 58,
   decimal: 59,
 } as const
@@ -157,8 +157,8 @@ export class TypeDefs {
         t = ctx.bindNamed(placeholder, underlying)
         break
       }
-      case TypeDefCode.fusion:
-        t = ctx.fusion(this.child(r, id))
+      case TypeDefCode.super:
+        t = ctx.super(this.child(r, id))
         break
       case TypeDefCode.option:
         t = ctx.option(this.child(r, id))
@@ -261,8 +261,8 @@ class TypeValueDecoder {
         if (!named) throw new BSUPFormatError(`type value refers to undefined name ${name}`)
         return named
       }
-      case TypeValueCode.fusion:
-        return ctx.fusion(this.decode())
+      case TypeValueCode.super:
+        return ctx.super(this.decode())
       case TypeValueCode.option:
         return ctx.option(this.decode())
       case TypeValueCode.decimal: {

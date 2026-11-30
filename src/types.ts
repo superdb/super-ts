@@ -130,7 +130,7 @@ export type Type =
   | TypeEnum
   | TypeError
   | TypeNamed
-  | TypeFusion
+  | TypeSuper
   | TypeOption
   | TypeDecimal
 
@@ -281,9 +281,9 @@ export class TypeNamed extends TypeBase {
   }
 }
 
-export class TypeFusion extends TypeBase {
-  readonly kind = "fusion"
-  /** The supertype to which the fused values conform. */
+export class TypeSuper extends TypeBase {
+  readonly kind = "super"
+  /** The fused type, in which the values are encoded. */
   readonly type: Type
   constructor(type: Type) {
     super()
@@ -417,8 +417,8 @@ export class TypeContext {
     return this.intern(`E${type.serial}`, () => new TypeError(type))
   }
 
-  fusion(type: Type): TypeFusion {
-    return this.intern(`f${type.serial}`, () => new TypeFusion(type))
+  super(type: Type): TypeSuper {
+    return this.intern(`S${type.serial}`, () => new TypeSuper(type))
   }
 
   option(type: Type): TypeOption {
@@ -467,7 +467,7 @@ const kindOrder: Record<Exclude<TypeKind, "named">, number> = {
   union: 5,
   enum: 6,
   error: 7,
-  fusion: 8,
+  super: 8,
   option: 9,
   decimal: 10,
 }
@@ -507,7 +507,7 @@ export function compareTypes(a: Type, b: Type): number {
     case "array":
     case "set":
     case "error":
-    case "fusion":
+    case "super":
     case "option":
       return compareTypes(a.type, (b as typeof a).type)
     case "map": {
@@ -601,9 +601,9 @@ export function isNamed(typ: Type): typ is TypeNamed {
   return typ.kind === "named"
 }
 
-export function isFusionAll(typ: Type): boolean {
+export function isSuperAll(typ: Type): boolean {
   const t = under(typ)
-  return t.kind === "fusion" && t.type === TypeAll
+  return t.kind === "super" && t.type === TypeAll
 }
 
 // Type formatting in SUP syntax.
@@ -672,7 +672,7 @@ export function isShortType(typ: Type): boolean {
     case "array":
     case "set":
     case "error":
-    case "fusion":
+    case "super":
     case "option":
       return isShortType(typ.type)
     case "map":
@@ -725,8 +725,8 @@ export function formatType(typ: Type, parens = false): string {
       return `enum(${typ.symbols.map(quotedName).join(",")})`
     case "error":
       return `error(${formatType(typ.type)})`
-    case "fusion":
-      return `fusion(${formatType(typ.type)})`
+    case "super":
+      return `super(${formatType(typ.type)})`
     case "option":
       return `option(${formatType(typ.type)})`
     case "decimal":

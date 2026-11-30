@@ -153,7 +153,7 @@ export class TypeDefsEncoder {
       case "error":
         b.byte(6).uvarint(this.lookup(t.type))
         break
-      case "fusion":
+      case "super":
         b.byte(8).uvarint(this.lookup(t.type))
         break
       case "option":
@@ -232,7 +232,7 @@ export function encodeTypeValue(t: Type, names = new Set<string>()): Uint8Array 
         b.byte(54)
         walk(t.type)
         break
-      case "fusion":
+      case "super":
         b.byte(57)
         walk(t.type)
         break
@@ -381,7 +381,7 @@ export function encodeBody(v: Value): Uint8Array {
       return encodeBody(v.value)
     case "option":
       return v.value === null ? container([uintBody(1)]) : container([EMPTY, encodeBody(v.value)])
-    case "fusion":
+    case "super":
       return container([encodeBody(v.value), encodeTypeValue(v.subtype)])
   }
 }
@@ -395,7 +395,7 @@ function magic(s: string): number[] {
 /**
  * True if fusing just typ gives typ back, i.e., typ is the fused type of a
  * collection whose values all have type typ.  That holds unless typ has
- * (outside of any named type, which fusion doesn't look into) a fusion
+ * (outside of any named type, which fusion doesn't look into) a super
  * type, any, or a union whose members SuperDB would combine: two unnamed
  * types of the same complex kind, such as two records.
  */
@@ -418,7 +418,7 @@ export function isFusedType(typ: Type): boolean {
       return isFusedType(typ.keyType) && isFusedType(typ.valType)
     case "union":
       return unionIsFused(typ)
-    case "fusion":
+    case "super":
       return false
   }
 }

@@ -88,7 +88,7 @@ test("dict and const vectors", () => {
 })
 
 test("empty const vector with no value", () => {
-  // What super writes for {a:1}::foo {b:"x"} | tail with -fusion: foo has no values left.
+  // What super writes for {a:1}::foo {b:"x"} | tail with -superfused: foo has no values left.
   const foo = ctx.named("foo", ctx.record([{ name: "a", type: TypeInt64 }]))
   const rec = ctx.record([{ name: "b", type: TypeString }])
   const b = new ColumnFrameBuilder()
@@ -219,8 +219,8 @@ test("named, error, enum, bool, and float vectors", () => {
   assert.equal(p.type, port)
 })
 
-test("type values and fusion(all)", () => {
-  const fa = ctx.fusion(TypeAll)
+test("type values and super(all)", () => {
+  const fa = ctx.super(TypeAll)
   const t = ctx.record([
     { name: "t", type: TypeType },
     { name: "f", type: fa },
