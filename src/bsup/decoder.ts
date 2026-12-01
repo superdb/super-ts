@@ -12,7 +12,7 @@ import { BSUPFormatError, ByteReader, readSizeLE, readUint32LE } from "./reader.
 import { TypeDefs, decodeTypeValue } from "./typedefs.ts"
 
 /** The BSUP version this decoder implements. */
-export const BSUP_VERSION: { readonly major: number; readonly minor: number } = { major: 2, minor: 0 }
+export const BSUP_VERSION: { readonly major: number; readonly minor: number } = { major: 0, minor: 32 }
 
 export const ROW_MAGIC = "SUPR"
 export const CONTROL_MAGIC = "SUPX"
