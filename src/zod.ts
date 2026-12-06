@@ -9,8 +9,7 @@
 //
 // This module imports Zod and is published as "@superdb/super-ts/zod", so
 // the rest of the library has no dependencies.  It uses "zod/v4/core",
-// which the schemas of both "zod" and "zod/mini" are built on (Zod 3.25 or
-// later).
+// which Zod's schemas are built on (Zod 3.25 or later).
 
 import * as core from "zod/v4/core"
 import {
@@ -67,6 +66,12 @@ export interface SuperCodecOptions {
    * them (default true).  Parsing on the way in applies the schema's
    * defaults and reports bad input as a ZodError.  Parsing on the way out
    * checks that what a query returned really is what the schema says.
+   *
+   * A schema with a pipe in it (z.codec, z.preprocess, z.stringbool,
+   * .pipe) can't be parsed on the way out, as a pipe's output isn't its
+   * input, so a codec for one must be made with validate false.  It then
+   * encodes values that the schema has parsed (`schema.parse(x)`) and
+   * decodes without checking them.
    */
   validate?: boolean
   /**
@@ -77,6 +82,12 @@ export interface SuperCodecOptions {
    */
   nameVariants?: boolean
 }
+
+/**
+ * What a codec encodes: the schema's input, which it parses, or with
+ * validation off, a value the schema has already parsed.
+ */
+export type SuperInput<S extends core.$ZodType> = core.input<S> | core.output<S>
 
 /** An error converting between a Zod schema's values and super values. */
 export class SuperZodError extends Error {
@@ -116,10 +127,12 @@ function formatPath(path: readonly (string | number)[]): string {
  * | `z.tuple` | record with fields named "0", "1", ... |
  * | `.meta({ id })` | a named type |
  *
- * `.default()`, `.readonly()`, `.catch()`, `.brand()`, `z.lazy`, refinements,
- * and `z.preprocess` don't change a schema's type.  Schemas whose output
- * type Zod doesn't know (`.transform()`, `z.custom`, `z.any`) aren't
- * supported and are rejected when the codec is made.
+ * `.default()`, `.readonly()`, `.catch()`, `.brand()`, `z.lazy`, and
+ * refinements don't change a schema's type.  Pipes (`z.codec`,
+ * `z.preprocess`, `z.stringbool`) have the type of their output and need
+ * `validate: false`.  Schemas whose output type Zod doesn't know
+ * (`.transform()`, `z.custom`, `z.any`) aren't supported and are rejected
+ * when the codec is made.
  */
 export class SuperCodec<S extends core.$ZodType = core.$ZodType> {
   readonly schema: S
@@ -135,7 +148,7 @@ export class SuperCodec<S extends core.$ZodType = core.$ZodType> {
     this.schema = schema
     this.context = opts.context ?? new TypeContext()
     this.validate = opts.validate ?? true
-    const compiler = new Compiler(this.context, opts.nameVariants ?? true)
+    const compiler = new Compiler(this.context, opts.nameVariants ?? true, this.validate)
     this.root = compiler.compile(schema, [])
     this.type = this.root.type
     this.at = compiler.at
@@ -143,7 +156,7 @@ export class SuperCodec<S extends core.$ZodType = core.$ZodType> {
   }
 
   /** The super value of a TypeScript value. */
-  toValue(input: core.input<S>): Value {
+  toValue(input: SuperInput<S>): Value {
     const x = this.validate ? core.parse(this.schema, input) : input
     this.at.length = 0
     return this.root.enc(x)
@@ -162,7 +175,7 @@ export class SuperCodec<S extends core.$ZodType = core.$ZodType> {
   }
 
   /** The super values of TypeScript values. */
-  toValues(inputs: Iterable<core.input<S>>): Value[] {
+  toValues(inputs: Iterable<SuperInput<S>>): Value[] {
     const out: Value[] = []
     for (const input of inputs) out.push(this.toValue(input))
     return out
@@ -172,12 +185,12 @@ export class SuperCodec<S extends core.$ZodType = core.$ZodType> {
    * Values as SUP text, one per line, after the declarations of their
    * named types.
    */
-  toSUP(inputs: Iterable<core.input<S>>): string {
+  toSUP(inputs: Iterable<SuperInput<S>>): string {
     return formatSUP(this.toValues(inputs))
   }
 
   /** Values as BSUP. */
-  toBSUP(inputs: Iterable<core.input<S>>): Uint8Array {
+  toBSUP(inputs: Iterable<SuperInput<S>>): Uint8Array {
     const fusedType = isFusedType(this.type) ? this.type : undefined
     return encodeBSUP(this.toValues(inputs), { fusedType, context: this.context })
   }
@@ -208,7 +221,8 @@ export function superCodec<S extends core.$ZodType>(schema: S, opts?: SuperCodec
 
 /** The super type of the values of a Zod schema. */
 export function superType(schema: core.$ZodType, opts?: SuperCodecOptions): Type {
-  return new SuperCodec(schema, opts).type
+  // A type needs no validation, which some schemas can't have (see validate).
+  return new SuperCodec(schema, { ...opts, validate: false }).type
 }
 
 // A Node converts the values of one schema.  Its closures read node.type
@@ -218,6 +232,8 @@ interface Node {
   type: Type
   /** True for an .optional() schema, whose undefined is a missing property. */
   optional?: boolean
+  /** For an optional node, the node of the value when there is one. */
+  some?: Node
   /** True if the node's values are made by another node, so it can't have a name of its own. */
   unnamed?: boolean
   enc(x: unknown): Value
@@ -261,18 +277,33 @@ function bare(v: Value): Value {
   }
 }
 
+// The named types that codecs have made in a context.  Codecs that share a
+// context share these, so a schema has one type there however many codecs
+// use it, and a name can't come to mean two types.
+interface NamedTypes {
+  byName: Map<string, TypeNamed>
+  bySchema: WeakMap<core.$ZodType, TypeNamed>
+}
+
+const namedTypes = new WeakMap<TypeContext, NamedTypes>()
+
 class Compiler {
   /** The path to the value being converted, for error messages. */
   readonly at: (string | number)[] = []
   private readonly ctx: TypeContext
   private readonly nameVariants: boolean
+  private readonly validate: boolean
   private readonly memo = new Map<core.$ZodType, Node>()
-  private readonly names = new Map<string, TypeNamed>()
+  private readonly named: NamedTypes
   private readonly variantNames = new Map<core.$ZodType, string>()
 
-  constructor(ctx: TypeContext, nameVariants: boolean) {
+  constructor(ctx: TypeContext, nameVariants: boolean, validate: boolean) {
     this.ctx = ctx
     this.nameVariants = nameVariants
+    this.validate = validate
+    let named = namedTypes.get(ctx)
+    if (!named) namedTypes.set(ctx, (named = { byName: new Map(), bySchema: new WeakMap() }))
+    this.named = named
   }
 
   compile(schema: core.$ZodType, path: readonly (string | number)[]): Node {
@@ -295,28 +326,61 @@ class Compiler {
     const name = this.nameOf(schema)
     if (name === undefined) {
       node.type = this.build(node, schema, def, path)
+      this.checkOverwrites(node, def)
       return node
     }
     // Give the node its name before compiling what it contains so that a
-    // recursive schema can refer to it.
-    const placeholder = this.ctx.namedPlaceholder(name)
+    // recursive schema can refer to it.  If another codec has compiled the
+    // schema in this context, the name is the type it made, so a
+    // recursive type isn't made twice.
+    const known = this.named.bySchema.get(schema)
+    const placeholder = known ?? this.ctx.namedPlaceholder(name)
     node.type = placeholder
     const typ = this.build(node, schema, def, path)
+    this.checkOverwrites(node, def)
     if (node.unnamed) {
       node.type = typ
       return node
     }
-    const named = this.ctx.bindNamed(placeholder, typ)
-    const previous = this.names.get(name)
-    if (previous && previous !== named) {
-      throw new SuperZodError(
-        `the name ${JSON.stringify(name)} is used for two types, ${formatType(previous.type)} and ${formatType(named.type)}`,
+    const conflict = (was: TypeNamed) =>
+      new SuperZodError(
+        `the name ${JSON.stringify(name)} is used for two types, ${formatType(was.type)} and ${formatType(typ)}`,
         path,
       )
-    }
-    this.names.set(name, named)
+    if (known && known.type !== typ) throw conflict(known)
+    const named = known ?? this.ctx.bindNamed(placeholder, typ)
+    const previous = this.named.byName.get(name)
+    if (previous && previous !== named) throw conflict(previous)
+    this.named.byName.set(name, named)
+    this.named.bySchema.set(schema, named)
     node.type = named
     return node
+  }
+
+  // An overwrite (.trim(), .toLowerCase(), .overwrite(fn)) changes a value
+  // as it is parsed.  Decoding parses a value that was already parsed
+  // before it was encoded, which leaves it alone only if the overwrite
+  // does nothing to its own output.  checkOverwrites makes a decoded value
+  // that an overwrite would change again an error, where it would
+  // otherwise come back silently different from the value that went in.
+  private checkOverwrites(node: Node, def: Def) {
+    if (!this.validate || !Array.isArray(def.checks)) return
+    const txs: ((x: unknown) => unknown)[] = []
+    for (const check of def.checks as { _zod?: { def?: Def } }[]) {
+      const d = check._zod?.def
+      if (d?.check === "overwrite" && typeof d.tx === "function") txs.push(d.tx)
+    }
+    if (txs.length === 0) return
+    const dec = node.dec
+    node.dec = (v) => {
+      const x = dec(v)
+      for (const tx of txs) {
+        if (!Object.is(tx(x), x)) {
+          this.fail("the schema's overwrite would change this value again: an overwrite must leave its own output alone")
+        }
+      }
+      return x
+    }
   }
 
   private unwrap(def: Def, path: readonly (string | number)[]): core.$ZodType | undefined {
@@ -333,6 +397,16 @@ class Compiler {
         // transform, whose output type exists only in TypeScript.
         if (defOf(def.out).type === "transform") {
           throw new SuperZodError("can't tell the type of a transform's output: use a schema of the output instead", path)
+        }
+        // A pipe's output generally isn't valid input to it (z.stringbool
+        // takes a string and gives a boolean), so a decoded value can't
+        // be checked by parsing it again.
+        if (this.validate) {
+          throw new SuperZodError(
+            "a pipe (z.codec, z.preprocess, z.stringbool, .pipe) can't be validated by parsing its output again: " +
+              "make the codec with { validate: false } and give it values the schema has parsed",
+            path,
+          )
         }
         return def.out
     }
@@ -398,27 +472,28 @@ class Compiler {
         return this.object(node, def, path)
       case "optional": {
         const inner = this.compile(def.innerType, path)
-        node.optional = true
         if (inner.optional) {
           // Optional twice over is just optional.
+          node.optional = true
+          node.some = inner.some
           node.enc = inner.enc
           node.dec = inner.dec
           node.unnamed = true
           return inner.type
         }
-        node.enc = (x) => new OptionValue(node.type, x === undefined ? null : inner.enc(x))
-        node.dec = (v) => {
-          v = untagged(v)
-          if (v.kind === "option") return v.value === null ? undefined : inner.dec(v.value)
-          return v.kind === "none" || v.kind === "missing" ? undefined : inner.dec(v)
-        }
-        return ctx.option(inner.type)
+        return this.option(node, inner)
       }
       case "nullable": {
         const inner = this.compile(def.innerType, path)
         const nil = { accepts: (x: unknown): boolean => x === null } as Node
         nil.type = this.primitive(nil, TypeNull, "null")
-        return this.union(node, [inner, nil], (x) => (x === null ? 1 : 0))
+        const some = inner.some
+        if (!some) return this.union(node, [inner, nil], (x) => (x === null ? 1 : 0))
+        // .optional().nullable() is .nullable().optional(): an optional
+        // value that may be null, not a union with an option in it.
+        const nullable = { accepts: (x: unknown): boolean => x === null || some.accepts(x) } as Node
+        nullable.type = this.union(nullable, [some, nil], (x) => (x === null ? 1 : 0))
+        return this.option(node, nullable)
       }
       case "array": {
         const elem = this.compile(def.element, [...path, 0])
@@ -472,12 +547,10 @@ class Compiler {
         const symbols = stringSymbols(schema)
         if (symbols) return this.enumeration(node, symbols)
         const options = unionOptions(def)
-        const pick = this.picker(def, options)
-        return this.union(
-          node,
-          options.map((o, k) => this.compile(o, [...path, `(option ${k})`])),
-          pick,
-        )
+        const members: Node[] = []
+        const pick = this.picker(def, options, members)
+        members.push(...options.map((o, k) => this.compile(o, [...path, `(option ${k})`])))
+        return this.union(node, members, pick)
       }
       case "transform":
         throw new SuperZodError("can't tell the type of a transform's output: use a schema of the output instead", path)
@@ -489,6 +562,19 @@ class Compiler {
       default:
         throw new SuperZodError(`z.${def.type}() schemas aren't supported`, path)
     }
+  }
+
+  // option makes node an optional inner, whose undefined is an option's none.
+  private option(node: Node, inner: Node): Type {
+    node.optional = true
+    node.some = inner
+    node.enc = (x) => new OptionValue(node.type, x === undefined ? null : inner.enc(x))
+    node.dec = (v) => {
+      v = untagged(v)
+      if (v.kind === "option") return v.value === null ? undefined : inner.dec(v.value)
+      return v.kind === "none" || v.kind === "missing" ? undefined : inner.dec(v)
+    }
+    return this.ctx.option(inner.type)
   }
 
   private number(node: Node, format: unknown): Type {
@@ -758,9 +844,12 @@ class Compiler {
 
   // picker returns the function that says which option of a union a value
   // belongs to.  It also names the options of a discriminated union after
-  // their discriminator values.
-  private picker(def: Def, options: readonly core.$ZodType[]): (x: unknown) => number {
-    const inOrder = (x: unknown) => options.findIndex((o) => core.safeParse(o, x).success)
+  // their discriminator values, so it runs before the options are compiled
+  // into members.
+  private picker(def: Def, options: readonly core.$ZodType[], members: readonly Node[]): (x: unknown) => number {
+    // The value has been parsed, so it is tried on each member's own
+    // schema, which for a wrapped option is the schema of its output.
+    const inOrder = (x: unknown) => members.findIndex((m) => m.accepts(x))
     const disc: string | undefined = def.discriminator
     if (disc === undefined) return inOrder
     const byTag = new Map<unknown, number>()

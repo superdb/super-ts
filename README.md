@@ -201,12 +201,26 @@ Things to know:
   intersections, loose objects, and tuples with a rest element have no
   type the codec can know (or no super counterpart) and are rejected when
   the codec is made. `.default()`, `.readonly()`, `.catch()`, `.brand()`,
-  `z.lazy`, `z.preprocess`, and refinements are fine.
+  `z.lazy`, and refinements are fine.
+* **Pipes need `validate: false`.** The output of `z.codec`, `z.preprocess`,
+  `z.stringbool`, or `.pipe()` isn't valid input to the same schema, so a
+  decoded value can't be checked by parsing it again, and a codec for such
+  a schema is rejected unless validation is off. It then takes values the
+  schema has already parsed: `codec.toBSUP(inputs.map((x) => schema.parse(x)))`.
+  For the same reason an overwrite (`.trim()`, `.toLowerCase()`,
+  `.overwrite(fn)`) must leave its own output alone; decoding a value that
+  it would change again is an error.
+* **Order within sets and maps isn't kept.** SuperDB keeps the elements of a
+  set and the entries of a map in its own order, so a `Set`, a `Map`, or
+  the keys of a `z.record` object can come back in a different order than
+  they went in. The order of arrays and of an object's declared properties
+  is kept.
 * A `Date` has millisecond precision, so a timestamp finer than that is
   truncated on the way back. An integer too big for a `number` schema is an
   error, not a silent rounding: use `z.int64()`.
-* The codec is built on `zod/v4/core`, which the schemas of `zod` 4 (and
-  `zod/v4` in Zod 3.25) and `zod/mini` share.
+* The codec is built on `zod/v4/core`, so it takes schemas from `zod` 4 and
+  from `zod/v4` in Zod 3.25. Codecs that share a `TypeContext` share their
+  named types, and a name can't mean two different types in one context.
 
 ## Encoding
 
