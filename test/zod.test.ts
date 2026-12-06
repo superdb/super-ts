@@ -176,9 +176,64 @@ test("schemas without a known output type are rejected", () => {
   reject(z.intersection(z.object({ a: z.string() }), z.object({ b: z.string() })), /intersections/)
   reject(z.tuple([z.string()], z.int()), /rest element/)
   reject(z.record(z.int(), z.string()), /keys of a z.record must be strings/)
-  // Preprocessing and pipes into a plain schema are fine: the output type is known.
+})
+
+test("pipes need validation off, since their output isn't their input", () => {
+  const Flags = z.object({ on: z.stringbool(), when: z.codec(z.iso.datetime(), z.date(), { decode: (s) => new Date(s), encode: (d) => d.toISOString() }) })
+  assert.throws(() => superCodec(Flags), (e) => e instanceof SuperZodError && /a pipe .*validate: false.* at on$/.test(e.message))
+  // The type doesn't depend on validation.
+  assert.equal(String(superType(Flags)), "{on:bool,when:timestamp}")
   assert.equal(String(superType(z.preprocess((x) => Number(x), z.int()))), "int64")
   assert.equal(String(superType(z.string().pipe(z.enum(["a", "b"])))), "enum(a,b)")
+  // Without validation the codec takes what the schema has parsed.
+  const codec = superCodec(Flags, { validate: false })
+  const parsed = Flags.parse({ on: "yes", when: "2026-11-24T00:00:00Z" })
+  assert.deepEqual(codec.fromBSUP(codec.toBSUP([parsed])), [parsed])
+  // A pipe is found as a member of a union by its output.
+  const either = superCodec(z.union([z.stringbool(), z.int()]), { validate: false })
+  assert.deepEqual(either.fromBSUP(either.toBSUP([true, 3])), [true, 3])
+})
+
+test("an overwrite must leave its own output alone", () => {
+  const tidy = superCodec(z.object({ s: z.string().trim().toLowerCase() }))
+  assert.deepEqual(tidy.fromBSUP(tidy.toBSUP([{ s: "  ABC " }])), [{ s: "abc" }])
+  const shout = superCodec(z.object({ s: z.string().overwrite((s) => s + "!") }))
+  const bytes = shout.toBSUP([{ s: "a" }])
+  assert.throws(() => shout.fromBSUP(bytes), (e) => e instanceof SuperZodError && /overwrite would change this value again.* at s$/.test(e.message))
+})
+
+test("optional and nullable in either order", () => {
+  for (const a of [z.string().optional().nullable(), z.string().nullable().optional(), z.string().nullish()]) {
+    const codec = superCodec(z.object({ a }))
+    assert.equal(String(codec.type), "{a?:string|null}")
+    const vals = [{}, { a: null }, { a: "x" }]
+    const back = codec.fromBSUP(codec.toBSUP(vals))
+    assert.deepEqual(back, vals)
+    assert.deepEqual(back.map((o) => Object.keys(o)), [[], ["a"], ["a"]])
+  }
+})
+
+test("codecs that share a context share their named types", () => {
+  const Tree: z.ZodType = z
+    .object({
+      value: z.int(),
+      get children() {
+        return z.array(Tree)
+      },
+    })
+    .meta({ id: "SharedTree" })
+  const context = new TypeContext()
+  const a = superCodec(Tree, { context })
+  const b = superCodec(z.object({ tree: Tree }), { context })
+  assert.equal(String(b.type), "{tree:SharedTree}")
+  assert.ok(b.type.kind === "record" && b.type.fields[0].type === a.type)
+  // And a name can't mean something else there.
+  const Other = z.object({ different: z.string() }).meta({ id: "SharedTree2" })
+  superCodec(Other, { context })
+  const Clash = z.discriminatedUnion("t", [z.object({ t: z.literal("SharedTree2"), n: z.int() }), z.object({ t: z.literal("Y9") })])
+  assert.throws(() => superCodec(Clash, { context }), /the name "SharedTree2" is used for two types/)
+  // In a context of its own, it can.
+  assert.equal(String(superType(Clash)), "SharedTree2|Y9")
 })
 
 test("recursive schemas need a name", () => {

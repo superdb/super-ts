@@ -10,13 +10,27 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type * as core from "zod/v4/core"
+import { decodeBSUP } from "../src/bsup/decoder.ts"
 import { type SuperCodec, superCodec } from "../src/zod.ts"
 import { Shape } from "../examples/zod-shapes/shapes.ts"
 import { Sink, sink } from "./helpers/zod-sink.ts"
 
 const SUPER = process.env.SUPER ?? "super"
-const skip = spawnSync(SUPER, ["-version"]).status === 0 ? false : `${SUPER} not found`
+const skip = whySkip()
 const dir = skip ? "" : mkdtempSync(join(tmpdir(), "super-ts-zod-"))
+
+// Skip without a super to run, or with one that writes a BSUP version this
+// library doesn't read.
+function whySkip(): string | false {
+  if (spawnSync(SUPER, ["-version"]).status !== 0) return `${SUPER} not found`
+  const out = spawnSync(SUPER, ["-f", "bsup", "-c", "values 1"])
+  try {
+    decodeBSUP(new Uint8Array(out.stdout))
+  } catch (e) {
+    return `${SUPER} isn't compatible: ${e instanceof Error ? e.message : e}`
+  }
+  return out.status === 0 ? false : `${SUPER} failed to run a query`
+}
 
 function run(args: string[]): Buffer {
   return execFileSync(SUPER, args, { maxBuffer: 1 << 28 })
@@ -30,10 +44,10 @@ function lines(sup: string): string[] {
 }
 
 function roundTrip<S extends core.$ZodType>(name: string, codec: SuperCodec<S>, values: core.output<S>[]) {
-  const want = lines(codec.toSUP(values as core.input<S>[]))
+  const want = lines(codec.toSUP(values))
   for (const format of ["bsup", "sup"]) {
     const file = join(dir, `${name}.${format}`)
-    writeFileSync(file, format === "bsup" ? codec.toBSUP(values as core.input<S>[]) : codec.toSUP(values as core.input<S>[]))
+    writeFileSync(file, format === "bsup" ? codec.toBSUP(values) : codec.toSUP(values))
     // super sees the very values and types that the codec wrote...
     assert.deepEqual(lines(run(["-s", "-c", "pass", file]).toString()), want, format)
     // ...and what it writes back decodes to the original values.
