@@ -416,8 +416,8 @@ The tests check the decoder against three kinds of fixtures:
 The encoder is tested by decoding the reference BSUP, encoding it again,
 and requiring super's SUP once more. `test/zod-super.test.ts` sends the Zod
 codec's BSUP and SUP through the `super` command and back; it's skipped
-when `super` (or `$SUPER`) isn't there to run. Otherwise, that `super` must
-write the BSUP version that super-ts reads, or the test fails.
+when `super` (or `$SUPER`) isn't there to run or writes a BSUP version that
+super-ts doesn't read.
 
 CI runs the tests on each pull request and merge, nightly, and after each
 pull request merged in super, first with the saved fixtures and then with
@@ -431,8 +431,8 @@ commit SHA works too.
 
 ## Notes and known gaps
 
-* The decoder reads BSUP version 0.32, which super's `main` branch has
-  written since superdb/super#7749, and rejects every other version, just
+* The decoder reads BSUP version 0.33, which super's `main` branch has
+  written since superdb/super#7827, and rejects every other version, just
   as super does: while the major version is 0, each minor version is
   incompatible with the others. So it can't read what super v0.5.0 writes
   (BSUP 2.0).
@@ -442,7 +442,7 @@ commit SHA works too.
 * Zone maps in super footers are skipped. Only the fused type is decoded.
 * Decimal values and the reserved primitive types decode as
   `UnimplementedValue`.
-* In column frames, super (as of 0.32) writes `net` values as an address plus
+* In column frames, super (as of 0.33) writes `net` values as an address plus
   a 1-byte prefix length (`netip.Prefix.AppendBinary`), not as the
   address-plus-mask body that the spec describes. The decoder accepts both.
 * The encoder writes row frames only, not column frames, and doesn't do

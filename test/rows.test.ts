@@ -203,8 +203,8 @@ test("truncated input and bad magic", () => {
   const release = bytes.slice()
   release[4] = 0 // version 2.0, as super v0.5.0 wrote
   release[5] = 8
-  assert.throws(() => decodeBSUP(release), /version mismatch: expected 0.32, found 2.0/)
+  assert.throws(() => decodeBSUP(release), /version mismatch: expected 0.33, found 2.0/)
   const minor = bytes.slice()
-  minor[4] = 33 // version 0.33, which a 0.32 decoder rejects as super does
-  assert.throws(() => decodeBSUP(minor), /version mismatch: expected 0.32, found 0.33/)
+  minor[4] = 34 // version 0.34, which a 0.33 decoder rejects as super does
+  assert.throws(() => decodeBSUP(minor), /version mismatch: expected 0.33, found 0.34/)
 })
