@@ -10,7 +10,7 @@
 // SuperDB as this library's BSUP (see BSUP_VERSION):
 //
 //   node examples/zod-shapes/demo.ts            # finds super on your PATH
-//   SUPER=~/repo/super/dist/super node examples/zod-shapes/demo.ts
+//   SUPER=~/repo/super/target/release/super node examples/zod-shapes/demo.ts
 
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"

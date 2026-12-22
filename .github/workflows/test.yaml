@@ -42,10 +42,16 @@ jobs:
         # Tags are needed for the version super reports.
         fetch-depth: 0
 
-    - uses: actions/setup-go@v6
+    # As in super's own CI.
+    - name: Install Rust
+      run: |
+        rustup toolchain install stable --profile minimal
+        echo "RUSTUP_TOOLCHAIN=stable" >> "$GITHUB_ENV"
+
+    - uses: Swatinem/rust-cache@v2
       with:
-        go-version-file: super/go.mod
-        cache-dependency-path: super/go.sum
+        workspaces: super
+        save-if: ${{ github.ref == 'refs/heads/main' }}
 
     # The oldest Node that super-ts supports (see engines in package.json).
     - uses: actions/setup-node@v6
@@ -67,16 +73,16 @@ jobs:
     - name: Build super
       run: |
         make -C super build
-        super/dist/super -version
+        super/target/release/super -version
 
     - name: Make the reference fixtures with super
       working-directory: super-ts
-      run: SUPER="$GITHUB_WORKSPACE/super/dist/super" npm run fixtures
+      run: SUPER="$GITHUB_WORKSPACE/super/target/release/super" npm run fixtures
 
     # SUPER also lets any test that runs super use this build.
     - name: Test with super's fixtures
       working-directory: super-ts
-      run: SUPER="$GITHUB_WORKSPACE/super/dist/super" npm test
+      run: SUPER="$GITHUB_WORKSPACE/super/target/release/super" npm test
 
     # Runs by hand, e.g., against an old super, are watched by whoever ran
     # them.
