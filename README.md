@@ -401,7 +401,7 @@ The tests check the decoder against three kinds of fixtures:
 
 * `test/intcomp-fixtures.json`: integer streams compressed by the Go
   `github.com/ronanh/intcomp` codec (regenerate with `scripts/intcomp`).
-* `test/reference/`: SUP inputs (some taken from `sup/ztests` in the super
+* `test/reference/`: SUP inputs (some taken from `ztests/sup` in the super
   repo), with the BSUP (rows and columns) and SUP output that `super`
   produced from them. The tests decode the BSUP and require that the
   formatted text match super's byte for byte. To regenerate the output with
@@ -427,23 +427,22 @@ cause it. To find out before a super pull request merges, run the workflow by
 hand with that pull request's branch as `super_ref`, e.g.,
 `gh workflow run test.yaml -R superdb/super-ts -f super_ref=<branch>`. For a
 pull request from a fork, use `refs/pull/<number>/head`. Any tag or full
-commit SHA works too.
+commit SHA works too. Whichever it is, it must include super's move to Rust
+(superdb/super#7862).
 
 ## Notes and known gaps
 
-* The decoder reads BSUP version 0.33, which super's `main` branch has
-  written since superdb/super#7827, and rejects every other version, just
-  as super does: while the major version is 0, each minor version is
-  incompatible with the others. So it can't read what super v0.5.0 writes
-  (BSUP 2.0).
+* The decoder reads BSUP version 3.x, which super has written since v0.6.0,
+  and rejects other major versions, just as super does. So it can't read what
+  super v0.5.0 writes (BSUP 2.0).
 * A value is decoded in full when it's asked for. Projections of a value
   (just some of its fields) aren't supported yet. 64-bit integer segments
   are decoded with BigInt, which takes roughly 100–150 ms per 100k values.
 * Zone maps in super footers are skipped. Only the fused type is decoded.
 * Decimal values and the reserved primitive types decode as
   `UnimplementedValue`.
-* In column frames, super (as of 0.33) writes `net` values as an address plus
-  a 1-byte prefix length (`netip.Prefix.AppendBinary`), not as the
+* In column frames, super (as of 3.0) writes `net` values as an address plus
+  a 1-byte prefix length (as Go's `netip.Prefix.AppendBinary` does), not as the
   address-plus-mask body that the spec describes. The decoder accepts both.
 * The encoder writes row frames only, not column frames, and doesn't do
   type fusion (see [Encoding](#encoding)).

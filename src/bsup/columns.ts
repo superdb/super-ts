@@ -843,9 +843,9 @@ class LocatorParser {
 }
 
 // netFromPrefix converts a net value in a column frame to the body encoding
-// (address followed by mask).  The Go implementation (as of BSUP 0.33) writes
-// net vectors with netip.Prefix.AppendBinary, i.e., the address followed by
-// a 1-byte prefix length, rather than the body encoding given by the spec.
+// (address followed by mask).  super (as of BSUP 3.0) writes net vectors as
+// Go's netip.Prefix.AppendBinary does, i.e., the address followed by a
+// 1-byte prefix length, rather than the body encoding given by the spec.
 function netFromPrefix(b: Uint8Array): Uint8Array {
   if (b.length !== 5 && b.length !== 17) return b
   const n = b.length - 1

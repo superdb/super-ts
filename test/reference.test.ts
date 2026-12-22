@@ -1,4 +1,4 @@
-// Compares the decoder and SUP formatter against the Go implementation
+// Compares the decoder and SUP formatter against the super command
 // using fixtures written by scripts/gen-fixtures.sh (npm run fixtures).
 // The tests are skipped when the fixtures haven't been generated.
 
